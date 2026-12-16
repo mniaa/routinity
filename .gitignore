@@ -1,0 +1,33 @@
+# Local AI workspace files
+/AGENTS.md
+/SPEC.md
+/TASKS.md
+
+# Gradle and Kotlin caches and build outputs
+.gradle/
+.kotlin/
+build/
+out/
+*.class
+
+# Android Studio and local SDK settings
+.idea/
+*.iml
+/local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Android packages and signing material
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+key.properties
+
+# Local secrets
+.env
+.env.*
+!.env.example
+secrets.properties
