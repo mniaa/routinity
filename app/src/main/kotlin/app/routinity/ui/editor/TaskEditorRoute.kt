@@ -1,88 +1,17 @@
 package app.routinity.ui.editor
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import app.routinity.R
 import app.routinity.model.TodoItem
 import java.time.ZoneId
-import kotlinx.coroutines.launch
-
-@Composable
-internal fun TaskEditorDemo(modifier: Modifier = Modifier) {
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val message = stringResource(R.string.task_confirmed)
-    val bottomInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-    val saveButtonRequester = remember { BringIntoViewRequester() }
-    var snackbarHeight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(snackbarHeight) {
-        if (snackbarHeight > 0) saveButtonRequester.bringIntoView()
-    }
-
-    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val editorInsets = if (snackbar.currentSnackbarData != null) {
-            Modifier.consumeWindowInsets(bottomInsets)
-        } else {
-            Modifier
-        }
-        TaskEditorRoute(
-            onSave = {
-                scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(message)
-                }
-            },
-            modifier = Modifier.weight(1f).then(editorInsets),
-            saveButtonModifier = Modifier.bringIntoViewRequester(saveButtonRequester),
-        )
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().onSizeChanged { snackbarHeight = it.height },
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                shape = MaterialTheme.shapes.large,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun TaskEditorRoute(
@@ -90,7 +19,7 @@ internal fun TaskEditorRoute(
     modifier: Modifier = Modifier,
     initialItem: TodoItem? = null,
     creationSessionId: String = "default",
-    saveButtonModifier: Modifier = Modifier,
+    saveEnabled: Boolean = true,
 ) {
     val zone = ZoneId.systemDefault()
     val focus = LocalFocusManager.current
@@ -144,7 +73,7 @@ internal fun TaskEditorRoute(
             onSave(state.draft.copy(text = textField.text.toString()).toTodoItem())
         },
         modifier = modifier,
-        saveButtonModifier = saveButtonModifier,
+        saveEnabled = saveEnabled,
     )
 
     DeadlineDialogs(
@@ -155,12 +84,10 @@ internal fun TaskEditorRoute(
         onDismiss = { state = state.copy(deadlineDialog = null) },
     )
 
-    state.pickerColor?.let { color ->
-        ColorPickerDialog(
-            color = color,
-            onColorChange = { state = state.copy(pickerColor = it) },
-            onConfirm = { state = state.confirmPicker() },
-            onCancel = { state = state.cancelPicker() },
-        )
-    }
+    ColorPickerDialog(
+        color = state.pickerColor,
+        onColorChange = { if (state.pickerColor != null) state = state.copy(pickerColor = it) },
+        onConfirm = { state = state.confirmPicker() },
+        onCancel = { state = state.cancelPicker() },
+    )
 }

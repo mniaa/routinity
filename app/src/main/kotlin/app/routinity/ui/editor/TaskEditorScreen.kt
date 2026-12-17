@@ -83,14 +83,15 @@ internal fun TaskEditorScreen(
     onOpenPicker: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
-    saveButtonModifier: Modifier = Modifier,
+    saveEnabled: Boolean = true,
 ) {
     CosmicForm(
         footer = {
             GradientAction(
                 stringResource(R.string.action_save),
                 onSave,
-                saveButtonModifier.fillMaxWidth(),
+                Modifier.fillMaxWidth(),
+                enabled = saveEnabled,
             )
         },
         modifier = modifier,

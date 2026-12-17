@@ -49,5 +49,19 @@
     <string name="action_cancel">Отмена</string>
     <string name="action_done">Готово</string>
     <string name="action_save">Сохранить</string>
-    <string name="task_confirmed">Черновик подтверждён</string>
+    <string name="tasks_title">Мои дела</string>
+    <string name="tasks_add">Добавить дело</string>
+    <string name="tasks_empty_title">Всё спокойно на твоей орбите</string>
+    <string name="tasks_empty_body">Добавь первое дело и начни движение к своим целям.</string>
+    <string name="tasks_progress">Выполнено %1$d из %2$d</string>
+    <string name="tasks_progress_fraction" translatable="false">%1$d/%2$d</string>
+    <string name="tasks_no_deadlines_today">На сегодня нет предстоящих сроков</string>
+    <string name="tasks_deadlines_today">Дел на сегодня: %1$d · ближайшее в %2$s</string>
+    <string name="task_today">Сегодня</string>
+    <string name="task_date_time">%1$s, %2$s</string>
+    <string name="task_delete">Удалить</string>
+    <string name="task_delete_title">Удалить дело?</string>
+    <string name="task_delete_message">Дело исчезнет из списка.</string>
+    <string name="task_unavailable">Дело недоступно</string>
+    <string name="tasks_return">Вернуться к списку</string>
 </resources>

@@ -3,6 +3,7 @@ package app.routinity.ui.editor
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,8 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -106,21 +106,20 @@ internal fun GradientAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(24.dp)
     val background = Brush.linearGradient(listOf(Color(0xFF7450E8), Color(0xFF4A5AE8)))
-    Button(
-        onClick = onClick,
-        shape = shape,
-        modifier = modifier.heightIn(min = 50.dp).clip(shape).background(background),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-        ),
+    Box(
+        modifier.heightIn(min = 50.dp).clip(shape).background(background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            EditorIcon(R.drawable.task_check, 18.dp, tint = androidx.compose.material3.LocalContentColor.current)
-            Text(label, textAlign = TextAlign.Center)
+            val foreground = if (enabled) Color.White else Color.White.copy(alpha = 0.65f)
+            EditorIcon(R.drawable.task_check, 18.dp, tint = foreground)
+            Text(label, textAlign = TextAlign.Center, color = foreground, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

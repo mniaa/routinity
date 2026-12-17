@@ -1,6 +1,14 @@
 package app.routinity.ui.editor
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,8 +37,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +54,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,20 +68,52 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import app.routinity.R
 import kotlin.math.roundToInt
 
 @Composable
 internal fun ColorPickerDialog(
-    color: HsvColor,
+    color: HsvColor?,
     onColorChange: (HsvColor) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val visibility = remember { MutableTransitionState(false) }
+    var lastColor by remember { mutableStateOf(color) }
+    SideEffect { if (color != null) lastColor = color }
+    if (color == null && visibility.isIdle && !visibility.currentState) return
+    val displayedColor = color ?: lastColor ?: return
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
-        ColorPicker(color, onColorChange, onConfirm, onCancel, Modifier.fillMaxSize())
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val windowFocused = LocalWindowInfo.current.isWindowFocused
+        var laidOut by remember { mutableStateOf(false) }
+        val open = color != null
+        SideEffect {
+            if (window != null && window.attributes.windowAnimations != 0) window.setWindowAnimations(0)
+        }
+        LaunchedEffect(open, laidOut, windowFocused) {
+            if (!open) {
+                visibility.targetState = false
+            } else if (laidOut && windowFocused) {
+                // Give the dialog a frame to show its initial state before starting Compose motion.
+                withFrameNanos { }
+                withFrameNanos { }
+                visibility.targetState = true
+            }
+        }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { laidOut = true }) {
+            AnimatedVisibility(
+                visibleState = visibility,
+                enter = fadeIn(tween(320)) +
+                    scaleIn(spring(dampingRatio = 0.46f, stiffness = 100f, visibilityThreshold = 0.002f), initialScale = 0.72f),
+                exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.88f),
+            ) {
+                ColorPicker(displayedColor, onColorChange, onConfirm, onCancel, Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
