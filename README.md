@@ -8,12 +8,15 @@ Routinity — учебное Android-приложение для ведения 
 
 ДЗ №2 проверено на Samsung Galaxy A54 с Android 16 (API 36). Базовый профиль, воспроизведение утечки Activity и блокировки главного потока, а также контрольные замеры восстановленной сборки собраны в [отчёте по профилированию ДЗ №2](docs/homework-2/profiling.md).
 
+ДЗ №3 добавляет редактор дела на Jetpack Compose. Он поддерживает многострочный текст, важность, необязательный дедлайн, статус выполнения и цвет. Доступны шесть цветов из Figma и полноэкранная HSV-палитра. Черновик восстанавливается после поворота, а подтверждение передаёт `TodoItem` через колбэк. Текущий запуск открывает пустой черновик, а тот же редактор принимает существующую задачу. [Сценарий ручной проверки ДЗ №3](docs/homework-3/verification.md)
+
 ## Структура проекта
 
 - `todo/src/main/kotlin/app/routinity/model` — `TodoItem`, типизированный `TodoId` и `Importance`.
 - `todo/src/main/kotlin/app/routinity/storage` — расширения для JSON и `FileStorage`.
 - `todo/src/test/kotlin` — тесты модели, JSON, хранилища и удаления просроченных задач.
-- `app/src/main` — экран «Hello Android», темы, манифест, ресурсы и запуск Timber.
+- `app/src/main` — редактор дела, тема, манифест, ресурсы и запуск Timber.
+- `app/src/test/kotlin` — тесты HSV-палитры, дедлайна и состояния редактора.
 - `gradle/libs.versions.toml` — версии плагинов и библиотек.
 
 ## Сборка и проверки
@@ -22,7 +25,7 @@ Routinity — учебное Android-приложение для ведения 
 
 ```powershell
 .\gradlew.bat :app:assembleDebug
-.\gradlew.bat :todo:test
+.\gradlew.bat :app:test :todo:test
 .\gradlew.bat :app:lint :todo:lint
 ```
 
@@ -34,13 +37,11 @@ Routinity — учебное Android-приложение для ведения 
 
 Системная заставка использует AndroidX Core SplashScreen, однотонный фон `#0B0A1F` и оригинальный знак бесконечности. SVG отрисован для тех же пяти плотностей на прозрачном холсте 288 dp с центральной областью 192 dp. Это размеры системной темы без подложки иконки. Пропорция области изображения соответствует макету 160 к 240. [Экран SplashScreen в Figma](https://www.figma.com/design/YEDX6Mvv02IIKa42O07YT9/Routinity?node-id=9-328) · [Размеры и маска AndroidX SplashScreen](https://developer.android.com/reference/androidx/core/splashscreen/SplashScreen)
 
-Приложение использует локальный Manrope с кириллицей в начертаниях 400 и 600. Лицензия OFL включена в APK. [Manrope в Google Fonts](https://github.com/google/fonts/tree/main/ofl/manrope) · [Текст лицензии](app/src/main/assets/licenses/manrope-OFL.txt)
+Приложение использует локальный Manrope с кириллицей в начертаниях 400, 500 и 600. Лицензия OFL включена в APK. [Manrope в Google Fonts](https://github.com/google/fonts/tree/main/ofl/manrope) · [Текст лицензии](app/src/main/assets/licenses/manrope-OFL.txt)
 
-## Демонстрация FileStorage
+## Демонстрация FileStorage в ДЗ №2
 
-Debug-сборка запускает Timber в `Application`. В `MainActivity.onCreate()` приложение записывает две учебные задачи в `filesDir/homework-2-demo-todos.json`, загружает их другим экземпляром `FileStorage` и сравнивает списки. При каждом запуске или повороте демонстрационный файл заменяется целиком. Ошибка ввода-вывода появляется на экране и в Logcat вместе с исключением. Успешная проверка записывается только при равенстве списков.
-
-Синхронный ввод-вывод в `onCreate()` используется как временный учебный эксперимент ДЗ №2. Для обычной работы хранилища вызывающий код должен выполнять файловые операции вне главного потока.
+В ДЗ №2 debug-сборка записывала две учебные задачи в `filesDir/homework-2-demo-todos.json`, загружала их другим экземпляром `FileStorage` и сравнивала списки. С ДЗ №3 проверку записи и загрузки выполняют тесты хранилища, а редактор передаёт подтверждённое дело через колбэк и показывает уведомление без записи на диск. Timber по-прежнему инициализируется в `Application`.
 
 ## JSON и хранение
 

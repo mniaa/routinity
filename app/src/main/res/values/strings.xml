@@ -1,7 +1,53 @@
 <resources>
     <string name="app_name" translatable="false">Routinity</string>
-    <string name="hello_android" translatable="false">Hello Android</string>
-    <string name="storage_demo_error">Проверка хранилища не удалась. Подробности в Logcat.</string>
-    <string name="demo_task_read">Прочитать заметки по Kotlin</string>
-    <string name="demo_task_logcat">Проверить сообщения в Logcat</string>
+    <string name="deadline_skipped_date">В часовом поясе устройства этой даты не было. Выберите другую дату.</string>
+    <string name="deadline_time_gap">Из-за перевода часов такого времени в этот день нет. Выберите другое время.</string>
+    <string name="deadline_date_time_gap">Из-за перевода часов прежнее время недоступно в этот день. Измените время в редакторе и выберите дату снова.</string>
+    <string name="deadline_out_of_range">Этот срок вне допустимого диапазона. Выберите другую дату или время.</string>
+    <string name="deadline_overlap_first">Из-за перевода часов это время наступает дважды. Будет выбрано первое вхождение (UTC%1$s).</string>
+    <string name="deadline_overlap_kept">Из-за перевода часов это время наступает дважды. Сохранится прежнее смещение (UTC%1$s).</string>
+    <string name="color_argb" translatable="false">#%1$08X</string>
+    <string name="editor_new">Новое дело</string>
+    <string name="editor_edit">Редактирование дела</string>
+    <string name="task_text_label">Дело</string>
+    <string name="task_text_hint">Что нужно сделать?</string>
+    <string name="task_importance">Важность</string>
+    <string name="importance_low">Неважная</string>
+    <string name="importance_normal">Обычная</string>
+    <string name="importance_high">Важная</string>
+    <string name="task_deadline">Срок</string>
+    <string name="deadline_missing">Без срока</string>
+    <string name="deadline_end_of_day">До конца выбранного дня</string>
+    <string name="deadline_pick_time">Время</string>
+    <string name="deadline_time_description">Изменить время, %1$s</string>
+    <string name="deadline_date_description">Изменить дату, %1$s</string>
+    <string name="date_dialog_title">Выберите дату</string>
+    <string name="time_dialog_title">Выберите время</string>
+    <string name="task_done">Выполнено</string>
+    <string name="task_done_on">Дело отмечено выполненным</string>
+    <string name="task_done_off">Отметить после завершения</string>
+    <string name="task_color">Цвет</string>
+    <string name="color_white">Белый</string>
+    <string name="color_lavender">Лавандовый</string>
+    <string name="color_violet">Фиолетовый</string>
+    <string name="color_blue">Синий</string>
+    <string name="color_cyan">Голубой</string>
+    <string name="color_rose">Розовый</string>
+    <string name="color_custom">Свой цвет</string>
+    <string name="color_open_palette">Открыть палитру</string>
+    <string name="color_editor_hint">Удерживайте квадрат палитры, чтобы изменить свой цвет.</string>
+    <string name="color_current">Текущий цвет</string>
+    <string name="color_palette_hint">Ведите по палитре, чтобы выбрать цвет</string>
+    <string name="color_palette_description">Палитра оттенка и насыщенности</string>
+    <string name="color_hex" translatable="false">#%1$06X</string>
+    <string name="color_hue_more">Увеличить оттенок</string>
+    <string name="color_hue_less">Уменьшить оттенок</string>
+    <string name="color_saturation_more">Увеличить насыщенность</string>
+    <string name="color_saturation_less">Уменьшить насыщенность</string>
+    <string name="color_brightness">Яркость</string>
+    <string name="color_brightness_value">%1$d%%</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_done">Готово</string>
+    <string name="action_save">Сохранить</string>
+    <string name="task_confirmed">Черновик подтверждён</string>
 </resources>
