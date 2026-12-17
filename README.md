@@ -4,11 +4,16 @@ Routinity — учебное Android-приложение для ведения 
 
 ДЗ №1 включает иммутабельную модель задачи, преобразование в JSON, файловое хранилище и JVM-тесты. Модуль `:todo` собирается в Android-библиотеку с `minSdk 26` и `compileSdk 37`. Используются Kotlin со встроенной поддержкой в Android Gradle Plugin, Gradle Kotlin DSL, JUnit 4 и Robolectric.
 
+ДЗ №2 добавляет Android-приложение `:app` с идентификатором `app.routinity`, одним экраном Jetpack Compose, темой Material 3, адаптивной иконкой и системной заставкой. Приложение использует классы из `:todo` через зависимость Gradle.
+
+ДЗ №2 проверено на Samsung Galaxy A54 с Android 16 (API 36). Базовый профиль, воспроизведение утечки Activity и блокировки главного потока, а также контрольные замеры восстановленной сборки собраны в [отчёте по профилированию ДЗ №2](docs/homework-2/profiling.md).
+
 ## Структура проекта
 
 - `todo/src/main/kotlin/app/routinity/model` — `TodoItem`, типизированный `TodoId` и `Importance`.
 - `todo/src/main/kotlin/app/routinity/storage` — расширения для JSON и `FileStorage`.
 - `todo/src/test/kotlin` — тесты модели, JSON, хранилища и удаления просроченных задач.
+- `app/src/main` — экран «Hello Android», темы, манифест, ресурсы и запуск Timber.
 - `gradle/libs.versions.toml` — версии плагинов и библиотек.
 
 ## Сборка и проверки
@@ -16,12 +21,26 @@ Routinity — учебное Android-приложение для ведения 
 Укажите JDK в `JAVA_HOME` и каталог Android SDK с платформой API 37.0 в `ANDROID_HOME` текущего процесса. Эти параметры также можно задать при открытии проекта в Android Studio. Команды ниже запускаются в PowerShell из корня проекта.
 
 ```powershell
-.\gradlew.bat :todo:assemble
+.\gradlew.bat :app:assembleDebug
 .\gradlew.bat :todo:test
-.\gradlew.bat :todo:lint
+.\gradlew.bat :app:lint :todo:lint
 ```
 
-Для тестов эмулятор не нужен.
+Для тестов эмулятор не нужен. APK находится в `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Иконка, заставка и шрифт
+
+Адаптивная иконка использует оригинальные SVG из Figma, отрисованные в PNG с сохранением градиентов, свечения и прозрачности слоёв. Холст каждого слоя соответствует 108 dp во всех пяти плотностях от `mdpi` до `xxxhdpi`. Android 13 и выше использует одноцветный слой для тематических иконок. Контур задаёт системная маска лаунчера. [Раздел App icon & splash в Figma](https://www.figma.com/design/YEDX6Mvv02IIKa42O07YT9/Routinity?node-id=9-3493)
+
+Системная заставка использует AndroidX Core SplashScreen, однотонный фон `#0B0A1F` и оригинальный знак бесконечности. SVG отрисован для тех же пяти плотностей на прозрачном холсте 288 dp с центральной областью 192 dp. Это размеры системной темы без подложки иконки. Пропорция области изображения соответствует макету 160 к 240. [Экран SplashScreen в Figma](https://www.figma.com/design/YEDX6Mvv02IIKa42O07YT9/Routinity?node-id=9-328) · [Размеры и маска AndroidX SplashScreen](https://developer.android.com/reference/androidx/core/splashscreen/SplashScreen)
+
+Приложение использует локальный Manrope с кириллицей в начертаниях 400 и 600. Лицензия OFL включена в APK. [Manrope в Google Fonts](https://github.com/google/fonts/tree/main/ofl/manrope) · [Текст лицензии](app/src/main/assets/licenses/manrope-OFL.txt)
+
+## Демонстрация FileStorage
+
+Debug-сборка запускает Timber в `Application`. В `MainActivity.onCreate()` приложение записывает две учебные задачи в `filesDir/homework-2-demo-todos.json`, загружает их другим экземпляром `FileStorage` и сравнивает списки. При каждом запуске или повороте демонстрационный файл заменяется целиком. Ошибка ввода-вывода появляется на экране и в Logcat вместе с исключением. Успешная проверка записывается только при равенстве списков.
+
+Синхронный ввод-вывод в `onCreate()` используется как временный учебный эксперимент ДЗ №2. Для обычной работы хранилища вызывающий код должен выполнять файловые операции вне главного потока.
 
 ## JSON и хранение
 

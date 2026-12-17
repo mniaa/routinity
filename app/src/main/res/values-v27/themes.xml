@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Routinity.Starting" parent="Base.Theme.Routinity.Starting">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

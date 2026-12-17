@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Routinity"
-include(":todo")
+include(":app", ":todo")

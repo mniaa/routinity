@@ -17,10 +17,17 @@ out/
 .cxx/
 .externalNativeBuild/
 captures/
+*.hprof
+*.trace
+*.perfetto-trace
+*.perfetto-java-heap-dump
+*.heapprofd
+*.profiler
 
 # Android packages and signing material
 *.apk
 *.aab
+*.aar
 *.jks
 *.keystore
 keystore.properties

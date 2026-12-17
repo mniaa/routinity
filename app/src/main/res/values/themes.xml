@@ -1,0 +1,15 @@
+<resources>
+    <style name="Theme.Routinity" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/routinity_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Routinity.Starting" parent="Base.Theme.Routinity.Starting" />
+
+    <style name="Base.Theme.Routinity.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/routinity_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_infinity</item>
+        <item name="postSplashScreenTheme">@style/Theme.Routinity</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

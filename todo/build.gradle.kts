@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "app.routinity"
+    namespace = "app.routinity.todo"
     compileSdk = 37
 
     defaultConfig {
@@ -24,6 +24,7 @@ android {
 
 dependencies {
     implementation(libs.gson)
+    implementation(libs.timber)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }

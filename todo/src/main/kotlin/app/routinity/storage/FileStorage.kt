@@ -19,6 +19,7 @@ import java.time.Clock
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
+import timber.log.Timber
 
 class FileStorage(
     file: File,
@@ -35,74 +36,108 @@ class FileStorage(
 
     @Synchronized
     fun add(item: TodoItem) {
-        byId[item.uid] = item
+        val replaced = byId.put(item.uid, item) != null
+        Timber.tag(TAG).d("Task %s; count=%d", if (replaced) "replaced" else "added", byId.size)
         removeExpired(clock.instant())
     }
 
     @Synchronized
     fun remove(uid: TodoId) {
-        byId.remove(uid)
+        val removed = byId.remove(uid) != null
+        Timber.tag(TAG).d("Remove task; removed=%s, count=%d", removed, byId.size)
         removeExpired(clock.instant())
     }
 
     @Synchronized
     fun save() {
         removeExpired(clock.instant())
+        Timber.tag(TAG).d("Saving %d records", byId.size)
         val array = JSONArray()
         byId.values.forEach { array.put(it.json) }
 
-        val temporary = Files.createTempFile(path.parent, ".routinity-", ".tmp")
-        AutoCloseable { Files.deleteIfExists(temporary) }.use {
-            Files.newBufferedWriter(temporary, Charsets.UTF_8).use { it.write(array.toString()) }
-            Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        try {
+            val temporary = Files.createTempFile(path.parent, ".routinity-", ".tmp")
+            AutoCloseable { Files.deleteIfExists(temporary) }.use {
+                Files.newBufferedWriter(temporary, Charsets.UTF_8).use { it.write(array.toString()) }
+                Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+            }
+        } catch (error: IOException) {
+            Timber.tag(TAG).e(error, "Could not save %d records", byId.size)
+            throw error
         }
+        Timber.tag(TAG).i("Saved %d records", byId.size)
     }
 
     @Synchronized
     fun load() {
-        val source = try {
-            Files.newBufferedReader(path, Charsets.UTF_8)
-        } catch (_: NoSuchFileException) {
-            byId.clear()
-            return
-        }
-
-        val loaded = linkedMapOf<TodoId, TodoItem>()
-        try {
-            JsonReader(source).use { reader ->
-                reader.strictness = Strictness.STRICT
-                if (reader.peek() != JsonToken.BEGIN_ARRAY) throw IOException("Expected a JSON array in $path.")
-                reader.beginArray()
-                val hasEntries = reader.hasNext()
-                while (reader.hasNext()) {
-                    val entry = JsonParser.parseReader(reader)
-                    if (entry !is JsonObject) continue
-                    val item = parseTodoItem(entry::readField) ?: continue
-                    loaded[item.uid] = item
-                }
-                reader.endArray()
-                if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException("Extra data after the array in $path.")
-                if (hasEntries && loaded.isEmpty()) {
-                    throw IOException("The task array in $path contains no valid entries.")
-                }
-            }
-        } catch (error: JsonParseException) {
-            throw IOException("Could not read the task array from $path.", error)
+        Timber.tag(TAG).d("Loading records")
+        val loaded = try {
+            readTasks()
+        } catch (error: IOException) {
+            Timber.tag(TAG).e(error, "Could not load records")
+            throw error
         }
 
         val now = clock.instant()
         byId.clear()
         byId.putAll(loaded)
         removeExpired(now)
+        Timber.tag(TAG).i("Loaded %d records; active snapshot=%d", loaded.size, byId.size)
+    }
+
+    private fun readTasks(): Map<TodoId, TodoItem> {
+        val source = try {
+            Files.newBufferedReader(path, Charsets.UTF_8)
+        } catch (_: NoSuchFileException) {
+            Timber.tag(TAG).i("Storage file is missing")
+            return emptyMap()
+        }
+        val loaded = linkedMapOf<TodoId, TodoItem>()
+        var skipped = 0
+        try {
+            JsonReader(source).use { reader ->
+                reader.strictness = Strictness.STRICT
+                if (reader.peek() != JsonToken.BEGIN_ARRAY) throw IOException("Expected a JSON array in $path.")
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    val entry = JsonParser.parseReader(reader)
+                    val item = (entry as? JsonObject)?.let { parseTodoItem(it::readField) }
+                    if (item == null) {
+                        skipped++
+                    } else {
+                        loaded[item.uid] = item
+                    }
+                }
+                reader.endArray()
+                if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException("Extra data after the array in $path.")
+            }
+        } catch (error: JsonParseException) {
+            throw IOException("Could not read the task array from $path.", error)
+        }
+
+        if (skipped > 0) {
+            Timber.tag(TAG).w("Skipped %d invalid records", skipped)
+            if (loaded.isEmpty()) {
+                throw IOException("The task array in $path contains no valid entries.")
+            }
+        }
+        return loaded
     }
 
     private fun removeExpired(now: Instant) {
+        val before = byId.size
         byId.values.removeIf { item ->
             !item.isDone && item.deadline?.let { !it.isAfter(now) } == true
+        }
+        val removed = before - byId.size
+        if (removed > 0) {
+            Timber.tag(TAG).d("Removed %d expired tasks", removed)
         }
     }
 
     companion object {
+        private const val TAG = "FileStorage"
+
         fun inFilesDir(context: Context, clock: Clock = Clock.systemUTC()): FileStorage =
             FileStorage(File(context.filesDir, "todos.json"), clock)
     }

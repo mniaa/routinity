@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name" translatable="false">Routinity</string>
+    <string name="hello_android" translatable="false">Hello Android</string>
+    <string name="storage_demo_error">Проверка хранилища не удалась. Подробности в Logcat.</string>
+    <string name="demo_task_read">Прочитать заметки по Kotlin</string>
+    <string name="demo_task_logcat">Проверить сообщения в Logcat</string>
+</resources>
