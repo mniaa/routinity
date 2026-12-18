@@ -5,6 +5,8 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import app.routinity.model.TodoId
 import app.routinity.model.TodoItem
+import app.routinity.tasks.LoadState
+import app.routinity.tasks.TaskListState
 import java.util.UUID
 
 internal object TaskRoutes {
@@ -27,6 +29,13 @@ internal object TaskRoutes {
         return EditorTarget.Available(item)
     }
 
+    fun editorTarget(rawId: String?, state: TaskListState): EditorTarget = when (state.load) {
+        is LoadState.InitialLoading -> EditorTarget.AwaitingLoad
+        is LoadState.InitialFailed -> EditorTarget.LoadFailed
+        LoadState.Ready, is LoadState.Refreshing, is LoadState.RefreshFailed ->
+            editorTarget(rawId) { uid -> state.items.firstOrNull { it.uid == uid } }
+    }
+
     private fun parseId(value: String): TodoId? {
         val uuid = try {
             UUID.fromString(value)
@@ -40,6 +49,8 @@ internal object TaskRoutes {
 internal sealed interface EditorTarget {
     data class Available(val item: TodoItem?) : EditorTarget
     data object Unavailable : EditorTarget
+    data object AwaitingLoad : EditorTarget
+    data object LoadFailed : EditorTarget
 }
 
 private object RawTodoIdType : NavType<String?>(isNullableAllowed = true) {

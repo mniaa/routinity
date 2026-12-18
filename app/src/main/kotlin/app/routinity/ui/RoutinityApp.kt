@@ -14,31 +14,39 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.routinity.ui.editor.TaskEditorRoute
-import app.routinity.ui.tasks.TaskEntry
-import app.routinity.ui.tasks.TaskListViewModel
+import app.routinity.tasks.TaskAction
+import app.routinity.tasks.TaskStore
+import app.routinity.ui.tasks.EditorLoadScreen
 import app.routinity.ui.tasks.TasksScreen
 import app.routinity.ui.tasks.UnavailableTaskScreen
 import kotlinx.coroutines.delay
+import java.time.Instant
 
 @Composable
-internal fun RoutinityApp(tasks: TaskListViewModel) {
+internal fun RoutinityApp(store: TaskStore) {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = TaskRoutes.list) {
         composable(TaskRoutes.list) { entry ->
+            val state by store.state.collectAsState()
             TasksScreen(
-                items = tasks.entries.map(TaskEntry::item),
+                state = state,
                 onOpen = { uid ->
                     if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
                         nav.navigate(TaskRoutes.edit(uid)) { launchSingleTop = true }
                     }
                 },
-                onToggle = tasks::toggleTask,
-                onDelete = tasks::deleteTask,
+                onAction = store::dispatch,
             )
         }
         composable(TaskRoutes.editPattern, TaskRoutes.editArguments) { entry ->
+            val state by store.state.collectAsState()
             val rawId = entry.arguments?.getString(TaskRoutes.id)
-            when (val target = TaskRoutes.editorTarget(rawId, tasks::findTask)) {
+            when (val target = TaskRoutes.editorTarget(rawId, state)) {
+                EditorTarget.AwaitingLoad, EditorTarget.LoadFailed -> EditorLoadScreen(
+                    load = state.load,
+                    onRetry = { store.dispatch(TaskAction.RetryLoad) },
+                    onBack = { if (nav.currentBackStackEntry == entry) nav.popBackStack() },
+                )
                 EditorTarget.Unavailable -> {
                     UnavailableTaskScreen { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
                 }
@@ -65,7 +73,10 @@ internal fun RoutinityApp(tasks: TaskListViewModel) {
                                     acceptsSaveAfter = acceptsSaveAfter,
                                 )
                             ) {
-                                if (creating) tasks.addTask(item) else tasks.updateTask(item)
+                                store.dispatch(
+                                    if (creating) TaskAction.CreateTask(item, Instant.ofEpochMilli(System.currentTimeMillis()))
+                                    else TaskAction.UpdateTask(item),
+                                )
                                 nav.popBackStack()
                             }
                         },

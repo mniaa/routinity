@@ -67,23 +67,30 @@ internal fun CosmicForm(
                 val scroll = rememberScrollState()
                 if (pinFooter) {
                     Column(
-                        Modifier.widthIn(max = 600.dp).fillMaxSize().padding(vertical = 8.dp),
+                        Modifier.fillMaxSize().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 20.dp)) {
-                            content(viewport)
+                        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
+                                content(viewport)
+                            }
                         }
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) { footer() }
+                        Box(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) { footer() }
                     }
                 } else {
-                    Column(
-                        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
-                            .verticalScroll(scroll)
-                            .heightIn(min = viewport)
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                    Box(
+                        Modifier.fillMaxWidth().verticalScroll(scroll),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        content(viewport)
-                        Box(Modifier.padding(top = 24.dp)) { footer() }
+                        Column(
+                            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                                .heightIn(min = viewport)
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            content(viewport)
+                            Box(Modifier.padding(top = 24.dp)) { footer() }
+                        }
                     }
                 }
             }

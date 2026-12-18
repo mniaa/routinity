@@ -1,6 +1,5 @@
 package app.routinity.ui.editor
 
-import android.graphics.Color
 import androidx.compose.runtime.saveable.mapSaver
 import app.routinity.model.Importance
 import app.routinity.model.TodoId
@@ -24,7 +23,7 @@ internal data class TaskDraft(
         uid = uid,
         text = text,
         importance = importance,
-        color = Color.valueOf(argb),
+        argb = argb,
         deadline = deadlineMillis?.let(Instant::ofEpochMilli),
         isDone = isDone,
     )
@@ -53,7 +52,7 @@ internal data class TaskDraft(
                 uid = item.uid,
                 text = item.text,
                 importance = item.importance,
-                argb = item.color.toArgb(),
+                argb = item.argb,
                 deadlineMillis = deadline,
                 hasTime = date != null && item.deadline !=
                     (resolveDeadline(date, null, zone) as? DeadlineSelection.Valid)?.instant,

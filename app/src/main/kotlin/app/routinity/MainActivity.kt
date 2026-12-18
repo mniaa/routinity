@@ -10,7 +10,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import app.routinity.ui.RoutinityTheme
 import app.routinity.ui.RoutinityApp
-import app.routinity.ui.tasks.TaskListViewModel
+import app.routinity.tasks.TaskListViewModel
 import timber.log.Timber
 
 class MainActivity : ComponentActivity() {
@@ -22,8 +22,9 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        val tasks = ViewModelProvider(this)[TaskListViewModel::class.java]
-        setContent { RoutinityTheme { RoutinityApp(tasks) } }
+        val graph = (application as RoutinityApplication).graph
+        val tasks = ViewModelProvider(this, graph.viewModelFactory)[TaskListViewModel::class.java]
+        setContent { RoutinityTheme { RoutinityApp(tasks.store) } }
     }
 
     override fun onDestroy() {

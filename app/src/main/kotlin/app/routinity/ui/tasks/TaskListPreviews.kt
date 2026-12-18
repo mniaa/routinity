@@ -6,6 +6,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import app.routinity.model.Importance
 import app.routinity.model.TodoId
 import app.routinity.model.TodoItem
+import app.routinity.tasks.LoadState
+import app.routinity.tasks.TaskListState
 import app.routinity.ui.RoutinityTheme
 import java.time.Instant
 import java.util.UUID
@@ -13,7 +15,7 @@ import java.util.UUID
 @Preview(name = "Пустой список", widthDp = 360, heightDp = 800, locale = "ru")
 @Composable
 private fun EmptyListPreview() {
-    RoutinityTheme { TasksScreen(emptyList(), {}, {}, {}) }
+    RoutinityTheme { TasksScreen(TaskListState(load = LoadState.Ready), {}, {}) }
 }
 
 @Preview(name = "Короткое, длинное и выполненное дело", widthDp = 360, heightDp = 800, locale = "ru")
@@ -28,5 +30,5 @@ private fun TaskListPreview() {
         ),
         TodoItem(TodoId(UUID(0L, 3L)), "Медитация 10 минут", Importance.LOW, isDone = true),
     )
-    RoutinityTheme { TasksScreen(items, {}, {}, {}) }
+    RoutinityTheme { TasksScreen(TaskListState(items = items, load = LoadState.Ready), {}, {}) }
 }

@@ -7,6 +7,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import app.routinity.model.Importance
 import app.routinity.model.TodoItem
+import app.routinity.tasks.TaskAction
+import app.routinity.tasks.TaskListState
+import app.routinity.tasks.reduce
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,6 +21,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26], manifest = Config.NONE, application = android.app.Application::class)
 class TaskRoutesTest {
+    @Test
+    fun `restored editor waits for successful initial load before resolving UID`() {
+        val task = TodoItem(text = "Задача", importance = Importance.NORMAL)
+        val rawId = task.uid.value.toString()
+        val initial = TaskListState()
+        assertEquals(EditorTarget.AwaitingLoad, TaskRoutes.editorTarget(rawId, initial))
+        assertEquals(EditorTarget.LoadFailed, TaskRoutes.editorTarget(rawId,
+            reduce(initial, TaskAction.NotifyLoadFailed(1))))
+        val loaded = reduce(initial, TaskAction.NotifyLoadSucceeded(1, listOf(task)))
+        assertEquals(EditorTarget.Available(task), TaskRoutes.editorTarget(rawId, loaded))
+        assertEquals(EditorTarget.Unavailable, TaskRoutes.editorTarget("invalid", loaded))
+    }
+
     @Test
     fun `only omitted ID opens creation through Navigation`() {
         val task = TodoItem(text = "Задача", importance = Importance.NORMAL)

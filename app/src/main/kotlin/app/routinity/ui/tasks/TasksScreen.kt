@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +41,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.routinity.R
 import app.routinity.model.TodoId
-import app.routinity.model.TodoItem
+import app.routinity.tasks.LoadState
+import app.routinity.tasks.TaskAction
+import app.routinity.tasks.TaskListState
+import app.routinity.tasks.WriteState
 import app.routinity.ui.editor.EditorIcon
 import java.time.LocalDate
 import java.time.ZoneId
@@ -49,57 +53,99 @@ import java.util.Locale
 
 internal val taskLocale: Locale = Locale.forLanguageTag("ru-RU")
 
+private fun Modifier.taskContentWidth() = widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)
+
 @Composable
 internal fun TasksScreen(
-    items: List<TodoItem>,
+    state: TaskListState,
     onOpen: (TodoId?) -> Unit,
-    onToggle: (TodoId) -> Unit,
-    onDelete: (TodoId) -> Unit,
+    onAction: (TaskAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val items = state.items
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val deleteTarget = items.firstOrNull { it.uid.value.toString() == deleteId }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val onAdd = { onOpen(null) }
-    TasksBackdrop(empty = items.isEmpty(), modifier = modifier) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    val listState = rememberLazyListState()
+    val storageStatus = taskStoragePresentation(state.load, state.write)
+    TasksBackdrop(empty = state.load.hasLoaded && items.isEmpty(), modifier = modifier) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                Modifier.padding(vertical = 14.dp),
+                Modifier.taskContentWidth().padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(painterResource(R.drawable.list_logo), null, Modifier.size(28.dp))
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TaskBackgroundProgress(storageStatus.backgroundMessages)
+            }
+            if (storageStatus.showLoadPanel || storageStatus.showWriteError) {
+                Column(
+                    Modifier.taskContentWidth().padding(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (storageStatus.showLoadPanel) {
+                        TaskLoadStatus(state.load, state.write == WriteState.Idle) { onAction(TaskAction.RetryLoad) }
+                    }
+                    if (storageStatus.showWriteError) {
+                        TaskWriteStatus(state.write) { onAction(TaskAction.RetrySave) }
+                    }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(bottom = if (items.isEmpty()) 24.dp else 84.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    item {
-                        Column(Modifier.padding(top = 4.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item(key = "header") {
+                        Column(Modifier.taskContentWidth().padding(top = 4.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val date = today.format(DateTimeFormatter.ofPattern("EEE · d MMMM", taskLocale))
                             Text(date.uppercase(taskLocale), style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(stringResource(R.string.tasks_title), style = MaterialTheme.typography.headlineMedium)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.tasks_title), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.headlineMedium)
+                                if (state.load.hasLoaded) {
+                                    TextButton(
+                                        onClick = { onAction(TaskAction.Refresh) },
+                                        enabled = state.write == WriteState.Idle,
+                                    ) { Text(stringResource(R.string.tasks_refresh)) }
+                                }
+                            }
                         }
                     }
-                    if (items.isEmpty()) {
-                        item { EmptyTasks(onAdd) }
-                    } else {
-                        item { TaskProgress(items, zone, Modifier.padding(bottom = 6.dp)) }
-                        items(items, key = { it.uid.value.toString() }) { item ->
-                            val uid = item.uid.value.toString()
-                            SwipeTask(confirmationVisible = deleteId == uid, onDelete = { deleteId = uid }) {
-                                TaskCard(item, zone, today, { onOpen(item.uid) }, { onToggle(item.uid) })
+                    if (state.load.hasLoaded) {
+                        if (items.isEmpty()) {
+                            item(key = "empty") {
+                                Box(Modifier.taskContentWidth()) { EmptyTasks(onAdd) }
+                            }
+                        } else {
+                            item(key = "progress") {
+                                TaskProgress(items, zone, Modifier.taskContentWidth().padding(bottom = 6.dp))
+                            }
+                            items(items, key = { it.uid.value.toString() }) { item ->
+                                val uid = item.uid.value.toString()
+                                Box(Modifier.taskContentWidth()) {
+                                    SwipeTask(confirmationVisible = deleteId == uid, onDelete = { deleteId = uid }) {
+                                        TaskCard(item, zone, today, { onOpen(item.uid) }, {
+                                            onAction(TaskAction.ToggleTaskCompleted(item.uid))
+                                        })
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 if (items.isNotEmpty()) {
-                    AddTaskFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(bottom = 16.dp))
+                    Box(Modifier.align(Alignment.BottomCenter).taskContentWidth().padding(bottom = 16.dp),
+                        contentAlignment = Alignment.CenterEnd) {
+                        AddTaskFab(onAdd)
+                    }
                 }
             }
         }
@@ -110,16 +156,26 @@ internal fun TasksScreen(
             onDismiss = { deleteId = null },
             onConfirm = {
                 deleteId = null
-                onDelete(deleteTarget.uid)
+                onAction(TaskAction.DeleteTask(deleteTarget.uid))
             },
         )
     }
 }
 
 @Composable
+internal fun EditorLoadScreen(load: LoadState, onRetry: () -> Unit, onBack: () -> Unit) {
+    TasksBackdrop(empty = false) {
+        Column(Modifier.align(Alignment.Center).widthIn(max = 600.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            TaskLoadStatus(load, true, onRetry)
+            TextButton(onClick = onBack) { Text(stringResource(R.string.tasks_return)) }
+        }
+    }
+}
+
+@Composable
 internal fun UnavailableTaskScreen(onBack: () -> Unit) {
     TasksBackdrop(empty = false) {
-        Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.Center).widthIn(max = 600.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.task_unavailable), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onBack) { Text(stringResource(R.string.tasks_return)) }
         }
@@ -141,7 +197,7 @@ private fun TasksBackdrop(
                 contentScale = ContentScale.Crop,
             )
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = 600.dp).fillMaxSize(), content = content)
+                content()
             }
         }
     }

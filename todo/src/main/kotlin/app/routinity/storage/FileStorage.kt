@@ -51,9 +51,33 @@ class FileStorage(
     @Synchronized
     fun save() {
         removeExpired(clock.instant())
-        Timber.tag(TAG).d("Saving %d records", byId.size)
+        writeTasks(byId.values.toList())
+    }
+
+    // The Store supplies the entire desired snapshot. Commit the in-memory copy only
+    // after atomic disk replacement, and return exactly the records that were written.
+    @Synchronized
+    fun saveSnapshot(items: List<TodoItem>): List<TodoItem> {
+        val snapshot = items.associateByTo(linkedMapOf(), TodoItem::uid)
+        val now = clock.instant()
+        snapshot.values.removeIf { it.isExpired(now) }
+        val saved = snapshot.values.toList()
+        writeTasks(saved)
+        byId.clear()
+        byId.putAll(snapshot)
+        return saved
+    }
+
+    @Synchronized
+    fun loadSnapshot(): List<TodoItem> {
+        load()
+        return items
+    }
+
+    private fun writeTasks(items: List<TodoItem>) {
+        Timber.tag(TAG).d("Saving %d records", items.size)
         val array = JSONArray()
-        byId.values.forEach { array.put(it.json) }
+        items.forEach { array.put(it.json) }
 
         try {
             val temporary = Files.createTempFile(path.parent, ".routinity-", ".tmp")
@@ -62,10 +86,10 @@ class FileStorage(
                 Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
             }
         } catch (error: IOException) {
-            Timber.tag(TAG).e(error, "Could not save %d records", byId.size)
+            Timber.tag(TAG).e("Could not save %d records (%s)", items.size, error.javaClass.simpleName)
             throw error
         }
-        Timber.tag(TAG).i("Saved %d records", byId.size)
+        Timber.tag(TAG).i("Saved %d records", items.size)
     }
 
     @Synchronized
@@ -74,7 +98,7 @@ class FileStorage(
         val loaded = try {
             readTasks()
         } catch (error: IOException) {
-            Timber.tag(TAG).e(error, "Could not load records")
+            Timber.tag(TAG).e("Could not load records (%s)", error.javaClass.simpleName)
             throw error
         }
 
@@ -126,9 +150,7 @@ class FileStorage(
 
     private fun removeExpired(now: Instant) {
         val before = byId.size
-        byId.values.removeIf { item ->
-            !item.isDone && item.deadline?.let { !it.isAfter(now) } == true
-        }
+        byId.values.removeIf { it.isExpired(now) }
         val removed = before - byId.size
         if (removed > 0) {
             Timber.tag(TAG).d("Removed %d expired tasks", removed)
@@ -142,6 +164,9 @@ class FileStorage(
             FileStorage(File(context.filesDir, "todos.json"), clock)
     }
 }
+
+private fun TodoItem.isExpired(now: Instant): Boolean =
+    !isDone && deadline?.let { !it.isAfter(now) } == true
 
 private fun JsonObject.readField(name: String): Any? {
     val element = get(name) ?: return null

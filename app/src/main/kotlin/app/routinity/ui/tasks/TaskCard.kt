@@ -49,7 +49,7 @@ internal val taskTimeFormat = DateTimeFormatter.ofPattern("HH:mm", taskLocale)
 @Composable
 internal fun TaskCard(item: TodoItem, zone: ZoneId, today: LocalDate, onOpen: () -> Unit, onToggle: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val accent = Color(item.color.toArgb()).compositeOver(scheme.surfaceContainer)
+    val accent = Color(item.argb).compositeOver(scheme.surfaceContainer)
     val end = if (item.isDone) scheme.surface else Color(0xFF100F29)
     val start = accent.copy(alpha = if (item.isDone) 0.06f else 0.15f).compositeOver(end)
     Surface(

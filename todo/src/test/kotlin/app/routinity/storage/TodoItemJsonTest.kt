@@ -25,11 +25,13 @@ class TodoItemJsonTest {
             color = Color.valueOf(0x01234567),
             deadline = Instant.parse("2030-01-02T03:04:05.678Z"),
             isDone = true,
+            createdAt = Instant.parse("2026-12-18T10:00:00.123Z"),
         )
         val json = JSONObject(complete.json.toString())
         assertEquals("#01234567", json.opt("color"))
         assertEquals(complete.deadline?.toEpochMilli(), json.opt("deadline"))
         assertEquals(true, json.opt("isDone"))
+        assertEquals(complete.createdAt?.toEpochMilli(), json.opt("createdAt"))
         assertEquals(complete, TodoItem.parse(json))
     }
 
@@ -39,6 +41,7 @@ class TodoItemJsonTest {
         assertFalse(json.has("color"))
         assertFalse(json.has("importance"))
         assertFalse(json.has("deadline"))
+        assertFalse(json.has("createdAt"))
         json.remove("isDone")
         assertEquals(item, TodoItem.parse(json))
     }
@@ -93,6 +96,12 @@ class TodoItemJsonTest {
     @Test
     fun acceptsExplicitNullDeadline() {
         assertEquals(item, TodoItem.parse(item.json.put("deadline", JSONObject.NULL)))
+    }
+
+    @Test
+    fun validatesOptionalCreationTime() {
+        assertEquals(item, TodoItem.parse(item.json.put("createdAt", JSONObject.NULL)))
+        rejects("createdAt", "1000", 1.0, true, JSONObject())
     }
 
     @Test

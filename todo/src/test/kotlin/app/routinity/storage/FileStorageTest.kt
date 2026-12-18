@@ -249,6 +249,21 @@ class FileStorageTest {
         assertEquals("[]", file.readText())
     }
 
+    @Test
+    fun snapshotSaveReplacesPreviousItemsAndReturnsExactlyPersistedRecords() {
+        val storage = FileStorage(file, clock)
+        storage.add(item)
+        storage.save()
+        val expired = item.copy(deadline = clock.now)
+        val completed = another.copy(deadline = clock.now, isDone = true, createdAt = clock.now)
+        val desired = listOf(expired, completed)
+
+        assertEquals(listOf(completed), storage.saveSnapshot(desired))
+        assertEquals(listOf(completed), storage.items)
+        assertEquals(listOf(completed), FileStorage(file, clock).loadSnapshot())
+        assertEquals(listOf(expired, completed), desired)
+    }
+
     private class TestClock : Clock() {
         var now: Instant = Instant.parse("2030-01-01T00:00:00Z")
 

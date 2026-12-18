@@ -1,6 +1,5 @@
 package app.routinity.storage
 
-import android.graphics.Color
 import app.routinity.model.Importance
 import app.routinity.model.TodoId
 import app.routinity.model.TodoItem
@@ -26,10 +25,10 @@ internal fun parseTodoItem(readField: (String) -> Any?): TodoItem? {
     }
 
     val color = when (val value = readField("color")) {
-        null -> Color.valueOf(Color.WHITE)
+        null -> -1
         is String -> {
             if (!argbPattern.matches(value)) return null
-            Color.valueOf(Color.parseColor(value))
+            value.substring(1).toUInt(16).toInt()
         }
         else -> return null
     }
@@ -48,7 +47,15 @@ internal fun parseTodoItem(readField: (String) -> Any?): TodoItem? {
         else -> return null
     }
 
-    return TodoItem(uid, text, importance, color, deadline, isDone)
+    val rawCreatedAt = readField("createdAt")
+    val createdAt = when {
+        rawCreatedAt == null || rawCreatedAt === JSONObject.NULL -> null
+        rawCreatedAt is Int -> Instant.ofEpochMilli(rawCreatedAt.toLong())
+        rawCreatedAt is Long -> Instant.ofEpochMilli(rawCreatedAt)
+        else -> return null
+    }
+
+    return TodoItem(uid, text, importance, color, deadline, isDone, createdAt)
 }
 
 val TodoItem.json: JSONObject
@@ -56,10 +63,10 @@ val TodoItem.json: JSONObject
         put("uid", uid.value.toString())
         put("text", text)
         if (importance != Importance.NORMAL) put("importance", importance.name)
-        val argb = color.toArgb()
-        if (argb != Color.WHITE) {
+        if (argb != -1) {
             put("color", "#" + argb.toUInt().toString(16).padStart(8, '0').uppercase())
         }
         deadline?.let { put("deadline", it.toEpochMilli()) }
+        createdAt?.let { put("createdAt", it.toEpochMilli()) }
         put("isDone", isDone)
     }

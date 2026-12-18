@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.routinity.R
@@ -84,14 +84,16 @@ internal fun EmptyTasks(onAdd: () -> Unit) {
         Text(stringResource(R.string.tasks_empty_body), style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Box(Modifier.padding(top = 10.dp)) {
-            Button(
-                onAdd,
-                Modifier.heightIn(min = 50.dp).shadow(8.dp, shape).clip(shape).background(tasksGradient),
-                shape = shape,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
+            Row(
+                modifier = Modifier.heightIn(min = 50.dp).shadow(8.dp, shape)
+                    .clip(shape).background(tasksGradient)
+                    .clickable(role = Role.Button, onClick = onAdd)
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                EditorIcon(R.drawable.list_plus, 20.dp)
-                Text(stringResource(R.string.tasks_add), Modifier.padding(start = 8.dp))
+                EditorIcon(R.drawable.list_plus, 20.dp, tint = Color.White)
+                Text(stringResource(R.string.tasks_add), color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

@@ -64,4 +64,11 @@
     <string name="task_delete_message">Дело исчезнет из списка.</string>
     <string name="task_unavailable">Дело недоступно</string>
     <string name="tasks_return">Вернуться к списку</string>
+    <string name="tasks_refresh">Обновить</string>
+    <string name="tasks_loading">Загрузка дел…</string>
+    <string name="tasks_refreshing">Обновление списка…</string>
+    <string name="tasks_saving">Сохранение изменений…</string>
+    <string name="tasks_load_error">Не удалось загрузить дела.</string>
+    <string name="tasks_save_error">Не удалось сохранить изменения.</string>
+    <string name="tasks_retry">Повторить</string>
 </resources>
