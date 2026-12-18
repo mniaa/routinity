@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.routinity.R
 import app.routinity.tasks.LoadState
+import app.routinity.tasks.SyncState
 import app.routinity.tasks.WriteState
 
 internal data class TaskStoragePresentation(
@@ -28,7 +29,7 @@ internal data class TaskStoragePresentation(
     val backgroundMessages: List<Int>,
 )
 
-internal fun taskStoragePresentation(load: LoadState, write: WriteState) = TaskStoragePresentation(
+internal fun taskStoragePresentation(load: LoadState, write: WriteState, sync: SyncState = SyncState.Idle) = TaskStoragePresentation(
     showLoadPanel = when (load) {
         is LoadState.InitialLoading, is LoadState.InitialFailed, is LoadState.RefreshFailed -> true
         LoadState.Ready, is LoadState.Refreshing -> false
@@ -37,6 +38,7 @@ internal fun taskStoragePresentation(load: LoadState, write: WriteState) = TaskS
     backgroundMessages = buildList {
         if (load is LoadState.Refreshing) add(R.string.tasks_refreshing)
         if (write is WriteState.Saving) add(R.string.tasks_saving)
+        if (sync == SyncState.Sending) add(R.string.tasks_syncing)
     },
 )
 

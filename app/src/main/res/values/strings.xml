@@ -68,7 +68,10 @@
     <string name="tasks_loading">Загрузка дел…</string>
     <string name="tasks_refreshing">Обновление списка…</string>
     <string name="tasks_saving">Сохранение изменений…</string>
+    <string name="tasks_syncing">Отправка изменений на сервер…</string>
     <string name="tasks_load_error">Не удалось загрузить дела.</string>
     <string name="tasks_save_error">Не удалось сохранить изменения.</string>
+    <string name="tasks_sync_refresh_error">Не удалось обновить данные с сервера. Локальные дела доступны.</string>
+    <string name="tasks_sync_write_error">Изменения сохранены на устройстве. Ошибка синхронизации.</string>
     <string name="tasks_retry">Повторить</string>
 </resources>

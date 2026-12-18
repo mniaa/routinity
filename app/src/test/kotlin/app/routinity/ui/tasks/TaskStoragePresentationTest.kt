@@ -4,6 +4,7 @@ import app.routinity.R
 import app.routinity.tasks.LoadRequest
 import app.routinity.tasks.LoadState
 import app.routinity.tasks.SaveRequest
+import app.routinity.tasks.SyncState
 import app.routinity.tasks.WriteState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +13,7 @@ import org.junit.Test
 
 class TaskStoragePresentationTest {
     private val request = LoadRequest(1, 0)
-    private val saving = WriteState.Saving(SaveRequest(2, 1, emptyList()))
+    private val saving = WriteState.Saving(SaveRequest(2, emptyList()))
 
     @Test
     fun `background loading and saving use fixed header slot without a panel`() {
@@ -29,6 +30,16 @@ class TaskStoragePresentationTest {
         assertEquals(listOf(R.string.tasks_refreshing), refreshing.backgroundMessages)
         assertEquals(listOf(R.string.tasks_saving), writing.backgroundMessages)
         assertEquals(listOf(R.string.tasks_refreshing, R.string.tasks_saving), both.backgroundMessages)
+    }
+
+    @Test
+    fun `background network sending remains distinct from local write and uses the same slot`() {
+        val sending = taskStoragePresentation(LoadState.Ready, WriteState.Idle, SyncState.Sending)
+        assertFalse(sending.showLoadPanel)
+        assertFalse(sending.showWriteError)
+        assertEquals(listOf(R.string.tasks_syncing), sending.backgroundMessages)
+        val all = taskStoragePresentation(LoadState.Refreshing(request), saving, SyncState.Sending)
+        assertEquals(listOf(R.string.tasks_refreshing, R.string.tasks_saving, R.string.tasks_syncing), all.backgroundMessages)
     }
 
     @Test

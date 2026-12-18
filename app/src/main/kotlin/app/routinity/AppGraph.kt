@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.routinity.storage.FileStorage
-import app.routinity.tasks.FileTaskStorage
+import app.routinity.data.FileTodoSource
+import app.routinity.data.LocalFirstTodoRepository
+import app.routinity.data.StubRemoteTodoSource
 import app.routinity.tasks.StorageService
 import app.routinity.tasks.TaskListState
 import app.routinity.tasks.TaskListViewModel
@@ -22,14 +24,16 @@ internal class AppGraph(
     scope: CoroutineScope,
 ) {
     private val store = TaskStore(TaskListState(), ::reduce)
-    private val storage = FileTaskStorage(FileStorage(file, clock))
-    private val service = StorageService(store, storage, ioDispatcher)
+    private val storage = FileTodoSource(FileStorage(file, clock), ioDispatcher)
+    private val remote = StubRemoteTodoSource(delayMillis = 2500, failRefresh = { it % 2 == 0 })
+    private val repository = LocalFirstTodoRepository(storage, remote, scope)
+    private val service = StorageService(store, repository)
 
     init {
         service.observeIn(scope)
     }
 
     val viewModelFactory: ViewModelProvider.Factory = viewModelFactory {
-        initializer { TaskListViewModel(store) }
+        initializer { TaskListViewModel(store, repository.syncFailures, repository::acknowledgeSyncFailure) }
     }
 }

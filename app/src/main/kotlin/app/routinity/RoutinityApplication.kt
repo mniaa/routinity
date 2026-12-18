@@ -11,7 +11,7 @@ import kotlinx.coroutines.cancel
 import timber.log.Timber
 
 class RoutinityApplication : Application() {
-    private val taskScope = CoroutineScope(Job() + Dispatchers.IO + CoroutineName("ApplicationTasks"))
+    private val taskScope = CoroutineScope(Job() + Dispatchers.Default + CoroutineName("ApplicationTasks"))
     internal lateinit var graph: AppGraph
         private set
 

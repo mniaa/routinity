@@ -70,6 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import app.routinity.R
+import app.routinity.ui.DeferSnackbarForDialog
 import kotlin.math.roundToInt
 
 @Composable
@@ -84,6 +85,7 @@ internal fun ColorPickerDialog(
     SideEffect { if (color != null) lastColor = color }
     if (color == null && visibility.isIdle && !visibility.currentState) return
     val displayedColor = color ?: lastColor ?: return
+    DeferSnackbarForDialog()
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {

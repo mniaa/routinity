@@ -27,11 +27,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.routinity.R
+import app.routinity.ui.DeferSnackbarForDialog
 
 internal val taskDeleteRed = Color(0xFFD63850)
 
 @Composable
 internal fun TaskDeleteDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    DeferSnackbarForDialog()
     val scheme = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)

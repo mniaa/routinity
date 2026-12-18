@@ -1,17 +1,11 @@
 package app.routinity.tasks
 
+import app.routinity.data.RepositorySnapshot
+import app.routinity.data.ImmutableSnapshot
+import app.routinity.data.ImmutableTaskItems
+import app.routinity.data.TodoChange
+import app.routinity.data.immutableSnapshot
 import app.routinity.model.TodoItem
-
-// Every instance owns its backing list. AbstractList exposes only read operations.
-internal class ImmutableTaskItems(items: List<TodoItem>) : AbstractList<TodoItem>() {
-    private val snapshot = ArrayList(items)
-
-    override val size: Int get() = snapshot.size
-    override fun get(index: Int): TodoItem = snapshot[index]
-}
-
-internal fun List<TodoItem>.immutableSnapshot(): ImmutableTaskItems =
-    if (this is ImmutableTaskItems) this else ImmutableTaskItems(this)
 
 internal data class LoadRequest(val id: Long, val revision: Long)
 
@@ -36,12 +30,12 @@ internal sealed interface LoadState {
         }
 }
 
-internal data class SaveRequest(val id: Long, val revision: Long, val items: ImmutableTaskItems) {
-    constructor(id: Long, revision: Long, items: List<TodoItem>) :
-        this(id, revision, items.immutableSnapshot())
+internal data class SaveRequest(val id: Long, val changes: ImmutableSnapshot<TodoChange>) {
+    constructor(id: Long, changes: List<TodoChange>) :
+        this(id, changes.immutableSnapshot())
 
-    fun copy(id: Long = this.id, revision: Long = this.revision, items: List<TodoItem>): SaveRequest =
-        SaveRequest(id, revision, items)
+    fun copy(id: Long = this.id, changes: List<TodoChange>): SaveRequest =
+        SaveRequest(id, changes)
 }
 
 internal sealed interface WriteState {
@@ -50,12 +44,17 @@ internal sealed interface WriteState {
     data class Failed(val operationId: Long) : WriteState
 }
 
+internal enum class SyncState { Idle, Sending }
+
 internal data class TaskListState(
     val items: ImmutableTaskItems = ImmutableTaskItems(emptyList()),
     val load: LoadState = LoadState.InitialLoading(LoadRequest(1, 0)),
     val write: WriteState = WriteState.Idle,
     val revision: Long = 0,
     val nextOperationId: Long = 2,
+    val confirmed: RepositorySnapshot? = null,
+    val pendingChanges: ImmutableSnapshot<TodoChange> = ImmutableSnapshot(emptyList()),
+    val sync: SyncState = SyncState.Idle,
 ) {
     constructor(
         items: List<TodoItem>,
@@ -63,7 +62,13 @@ internal data class TaskListState(
         write: WriteState = WriteState.Idle,
         revision: Long = 0,
         nextOperationId: Long = 2,
-    ) : this(items.immutableSnapshot(), load, write, revision, nextOperationId)
+        confirmed: RepositorySnapshot? = null,
+        pendingChanges: List<TodoChange> = emptyList(),
+        sync: SyncState = SyncState.Idle,
+    ) : this(
+        items.immutableSnapshot(), load, write, revision, nextOperationId, confirmed,
+        pendingChanges.immutableSnapshot(), sync,
+    )
 
     fun copy(
         items: List<TodoItem>,
@@ -71,5 +76,8 @@ internal data class TaskListState(
         write: WriteState = this.write,
         revision: Long = this.revision,
         nextOperationId: Long = this.nextOperationId,
-    ): TaskListState = TaskListState(items, load, write, revision, nextOperationId)
+        confirmed: RepositorySnapshot? = this.confirmed,
+        pendingChanges: List<TodoChange> = this.pendingChanges,
+        sync: SyncState = this.sync,
+    ): TaskListState = TaskListState(items, load, write, revision, nextOperationId, confirmed, pendingChanges, sync)
 }

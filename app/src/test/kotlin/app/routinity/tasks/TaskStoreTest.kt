@@ -1,5 +1,6 @@
 package app.routinity.tasks
 
+import app.routinity.data.TodoChange
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -19,6 +20,7 @@ class TaskStoreTest {
         store.dispatch(click)
         assertEquals(item, store.state.value.items.single())
         assertEquals(2L, store.state.value.revision)
+        assertEquals(listOf(TodoChange.SetCompleted(item.uid, true), TodoChange.SetCompleted(item.uid, false)), store.state.value.pendingChanges)
     }
 
     @Test
@@ -40,10 +42,14 @@ class TaskStoreTest {
             assertEquals(100, state.items.map { it.uid }.toSet().size)
             assertEquals(100L, state.revision)
             val request = (state.write as WriteState.Saving).request
-            assertEquals(1, request.items.size)
-            store.dispatch(TaskAction.NotifySaveSucceeded(request.id, request.items))
+            assertEquals(1, request.changes.size)
+            assertEquals(100, state.pendingChanges.size)
+            val first = (request.changes.single() as TodoChange.Create).item
+            store.dispatch(saveSucceeded(request.id, listOf(first)))
             val next = (store.state.value.write as WriteState.Saving).request
-            assertEquals(state.items, next.items)
+            assertEquals(state.pendingChanges.drop(1), next.changes)
+            assertEquals(state.items, store.state.value.items)
+            assertEquals(99, next.changes.size)
             assertTrue(next.id > request.id)
         } finally {
             executor.shutdownNow()

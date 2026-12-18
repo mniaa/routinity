@@ -69,7 +69,7 @@ internal fun TasksScreen(
     val today = LocalDate.now(zone)
     val onAdd = { onOpen(null) }
     val listState = rememberLazyListState()
-    val storageStatus = taskStoragePresentation(state.load, state.write)
+    val storageStatus = taskStoragePresentation(state.load, state.write, state.sync)
     TasksBackdrop(empty = state.load.hasLoaded && items.isEmpty(), modifier = modifier) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(

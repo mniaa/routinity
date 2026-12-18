@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.routinity.R
+import app.routinity.ui.DeferSnackbarForDialog
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -57,6 +58,7 @@ internal fun DeadlineDialogs(
 ) {
     val deadline = draft.localDeadline(zone)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    if (dialog != null) DeferSnackbarForDialog()
     when (dialog) {
         null -> Unit
         DeadlineDialog.DATE -> {

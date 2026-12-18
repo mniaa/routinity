@@ -1,6 +1,11 @@
 package app.routinity.tasks
 
+import app.routinity.data.FileTodoSource
+import app.routinity.data.LocalFirstTodoRepository
+import app.routinity.data.StubRemoteTodoSource
 import app.routinity.storage.FileStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -26,7 +31,7 @@ class FileStorageIntegrationTest {
         withTimeout(10_000) {
             val file = File(temporary.root, "todos.json")
             val store = TaskStore(TaskListState(), ::reduce)
-            val service = StorageService(store, FileTaskStorage(FileStorage(file)), Dispatchers.IO).observeIn(this)
+            val service = startService(store, file)
             val first = task(1, "Первое дело")
             val second = task(2, "Второе дело")
             try {
@@ -43,7 +48,7 @@ class FileStorageIntegrationTest {
                 service.cancelAndJoin()
             }
             val restored = TaskStore(TaskListState(), ::reduce)
-            val reader = StorageService(restored, FileTaskStorage(FileStorage(file)), Dispatchers.IO).observeIn(this)
+            val reader = startService(restored, file)
             try {
                 val state = restored.state.first { it.load == LoadState.Ready }
                 assertEquals(listOf(first.copy(text = "Исправлено", isDone = true, createdAt = createdAt)), state.items)
@@ -60,7 +65,7 @@ class FileStorageIntegrationTest {
             val corrupt = "[{\"uid\":"
             file.writeText(corrupt)
             val store = TaskStore(TaskListState(), ::reduce)
-            val service = StorageService(store, FileTaskStorage(FileStorage(file)), Dispatchers.IO).observeIn(this)
+            val service = startService(store, file)
             try {
                 store.state.first { it.load is LoadState.InitialFailed }
                 store.dispatch(TaskAction.CreateTask(task(1), createdAt))
@@ -82,7 +87,7 @@ class FileStorageIntegrationTest {
         withTimeout(10_000) {
             val file = File(temporary.root, "todos.json")
             val store = TaskStore(TaskListState(), ::reduce)
-            val service = StorageService(store, FileTaskStorage(FileStorage(file)), Dispatchers.IO).observeIn(this)
+            val service = startService(store, file)
             try {
                 store.state.first { it.load == LoadState.Ready }
                 assertTrue(file.mkdir())
@@ -101,4 +106,16 @@ class FileStorageIntegrationTest {
             }
         }
     }
+}
+
+private fun CoroutineScope.startService(store: TaskStore, file: File): Job {
+    val owner = Job(coroutineContext[Job])
+    val scope = CoroutineScope(coroutineContext + owner)
+    val repository = LocalFirstTodoRepository(
+        FileTodoSource(FileStorage(file), Dispatchers.IO),
+        StubRemoteTodoSource(0) { false },
+        scope,
+    )
+    StorageService(store, repository).observeIn(scope)
+    return owner
 }

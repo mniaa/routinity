@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         )
         val graph = (application as RoutinityApplication).graph
         val tasks = ViewModelProvider(this, graph.viewModelFactory)[TaskListViewModel::class.java]
-        setContent { RoutinityTheme { RoutinityApp(tasks.store) } }
+        setContent { RoutinityTheme { RoutinityApp(tasks) } }
     }
 
     override fun onDestroy() {

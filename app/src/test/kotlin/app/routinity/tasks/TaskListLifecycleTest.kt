@@ -8,6 +8,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.routinity.AppGraph
+import app.routinity.data.FileTodoSource
+import app.routinity.data.LocalFirstTodoRepository
+import app.routinity.data.RepositorySnapshot
+import app.routinity.data.StubRemoteTodoSource
+import app.routinity.data.SyncFailure
+import app.routinity.data.SyncFailureEvent
+import app.routinity.data.TodoChange
+import app.routinity.data.immutableSnapshot
+import kotlinx.coroutines.flow.emptyFlow
 import app.routinity.RoutinityApplication
 import app.routinity.model.TodoItem
 import app.routinity.storage.FileStorage
@@ -21,13 +30,21 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,11 +76,11 @@ class TaskListLifecycleTest {
             val secondWrite = WriteGate()
             var destroyed = false
             try {
-                previous.store.state.first { it.load == LoadState.Ready }
+                previous.state.first { it.load == LoadState.Ready }
                 clock.arm(firstWrite)
-                previous.store.dispatch(TaskAction.CreateTask(first, createdAt))
+                previous.dispatch(TaskAction.CreateTask(first, createdAt))
                 assertTrue(firstWrite.entered.await(5, TimeUnit.SECONDS))
-                assertTrue(previous.store.state.value.write is WriteState.Saving)
+                assertTrue(previous.state.value.write is WriteState.Saving)
 
                 firstController.pause().stop().destroy()
                 destroyed = true
@@ -74,22 +91,22 @@ class TaskListLifecycleTest {
                 try {
                     val next = ViewModelProvider(nextController.get(), graph.viewModelFactory)[TaskListViewModel::class.java]
                     assertNotSame(previous, next)
-                    next.store.state.first { it.load == LoadState.Ready }
-                    assertEquals(listOf(first.copy(createdAt = createdAt)), next.store.state.value.items)
-                    assertSame(previous.store, next.store)
-                    assertTrue(next.store.state.value.write is WriteState.Saving)
-                    next.store.dispatch(TaskAction.CreateTask(second, createdAt))
-                    assertEquals(2, next.store.state.value.items.size)
-                    assertTrue(next.store.state.value.write is WriteState.Saving)
-                    assertEquals(1, owner.children.count())
+                    next.state.first { it.load == LoadState.Ready }
+                    assertEquals(listOf(first.copy(createdAt = createdAt)), next.state.value.items)
+                    assertSame(previous.state, next.state)
+                    assertTrue(next.state.value.write is WriteState.Saving)
+                    next.dispatch(TaskAction.CreateTask(second, createdAt))
+                    assertEquals(2, next.state.value.items.size)
+                    assertTrue(next.state.value.write is WriteState.Saving)
+                    assertEquals(2, owner.children.count())
 
                     clock.arm(secondWrite)
                     firstWrite.release.countDown()
                     assertTrue(secondWrite.entered.await(5, TimeUnit.SECONDS))
                     assertEquals(listOf(first.copy(createdAt = createdAt)), FileStorage(file, Clock.systemUTC()).loadSnapshot())
-                    assertTrue(next.store.state.value.write is WriteState.Saving)
+                    assertTrue(next.state.value.write is WriteState.Saving)
                     secondWrite.release.countDown()
-                    val saved = next.store.state.first { it.write == WriteState.Idle }
+                    val saved = next.state.first { it.write == WriteState.Idle }
                     assertEquals(listOf(first.copy(createdAt = createdAt), second.copy(createdAt = createdAt)), saved.items)
                     assertEquals(saved.items, FileStorage(file, Clock.systemUTC()).loadSnapshot())
                 } finally {
@@ -121,8 +138,8 @@ class TaskListLifecycleTest {
             assertSame(application, nextApplication)
             assertSame(graph, nextApplication.graph)
             assertNotSame(first, next)
-            assertSame(first.store, next.store)
-            val loaded = withTimeout(10_000) { next.store.state.first { it.load == LoadState.Ready } }
+            assertSame(first.state, next.state)
+            val loaded = withTimeout(10_000) { next.state.first { it.load == LoadState.Ready } }
             assertEquals(LoadState.Ready, loaded.load)
         } finally {
             nextController.pause().stop().destroy()
@@ -138,20 +155,20 @@ class TaskListLifecycleTest {
             val owner = Job()
             val graph = AppGraph(file, Dispatchers.IO, clock, CoroutineScope(owner + Dispatchers.IO))
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-            val store = ViewModelProvider(controller.get(), graph.viewModelFactory)[TaskListViewModel::class.java].store
+            val viewModel = ViewModelProvider(controller.get(), graph.viewModelFactory)[TaskListViewModel::class.java]
             val write = WriteGate()
             try {
-                store.state.first { it.load == LoadState.Ready }
+                viewModel.state.first { it.load == LoadState.Ready }
                 clock.arm(write)
-                store.dispatch(TaskAction.CreateTask(task(1), createdAt))
+                viewModel.dispatch(TaskAction.CreateTask(task(1), createdAt))
                 assertTrue(write.entered.await(5, TimeUnit.SECONDS))
-                val pending = store.state.value
+                val pending = viewModel.state.value
                 owner.cancel()
                 write.release.countDown()
                 owner.join()
                 assertTrue(owner.isCancelled)
                 assertTrue(owner.children.none())
-                assertSame(pending, store.state.value)
+                assertSame(pending, viewModel.state.value)
             } finally {
                 write.release.countDown()
                 controller.pause().stop().destroy()
@@ -167,16 +184,15 @@ class TaskListLifecycleTest {
         val store = TaskStore(loadedState(), ::reduce)
         val writeGate = CompletableDeferred<List<TodoItem>>()
         var saves = 0
-        val service = StorageService(store, object : TaskStorage {
-            override suspend fun load() = emptyList<TodoItem>()
-            override suspend fun save(items: List<TodoItem>): List<TodoItem> {
+        val service = StorageService(store, object : TestRepository() {
+            override suspend fun applyChanges(changes: List<TodoChange>): RepositorySnapshot {
                 saves++
-                return writeGate.await()
+                return RepositorySnapshot(saves.toLong(), writeGate.await().immutableSnapshot())
             }
-        }, Dispatchers.Unconfined)
+        })
         val owner = Job()
         service.observeIn(CoroutineScope(owner + Dispatchers.Unconfined))
-        val factory = viewModelFactory { initializer { TaskListViewModel(store) } }
+        val factory = viewModelFactory { initializer { TaskListViewModel(store, emptyFlow()) {} } }
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -200,12 +216,102 @@ class TaskListLifecycleTest {
             val recreated = ViewModelProvider(controller.get(), factory)[TaskListViewModel::class.java]
             assertSame(retained, recreated)
             assertEquals(1, saves)
-            assertEquals(before, recreated.store.state.value)
+            assertEquals(before, recreated.state.value)
             assertEquals(listOf(item.copy(createdAt = createdAt), second.copy(createdAt = createdAt.plusSeconds(1))),
-                recreated.store.state.value.items)
+                recreated.state.value.items)
         } finally {
             controller.pause().stop().destroy()
             runBlocking { owner.cancelAndJoin() }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `refresh and pending CRUD retain latest disk data after activity is destroyed`() = runTest {
+        val file = File(temporary.root, "todos.json")
+        val clock = Clock.fixed(createdAt, ZoneId.of("UTC"))
+        val existing = task(1)
+        FileStorage(file, clock).saveSnapshot(listOf(existing))
+        val graph = AppGraph(file, UnconfinedTestDispatcher(testScheduler), clock, backgroundScope)
+        val firstController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val first = ViewModelProvider(firstController.get(), graph.viewModelFactory)[TaskListViewModel::class.java]
+        runCurrent()
+        first.dispatch(TaskAction.Refresh)
+        runCurrent()
+        assertTrue(first.state.value.load is LoadState.Refreshing)
+        first.dispatch(TaskAction.DeleteTask(existing.uid))
+        firstController.pause().stop().destroy()
+
+        val nextController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val next = ViewModelProvider(nextController.get(), graph.viewModelFactory)[TaskListViewModel::class.java]
+            assertSame(first.state, next.state)
+            val second = task(2).copy(createdAt = createdAt)
+            next.dispatch(TaskAction.CreateTask(second, createdAt))
+            val edited = second.copy(text = "latest edit")
+            next.dispatch(TaskAction.UpdateTask(edited))
+            runCurrent()
+            assertEquals(listOf(edited), FileStorage(file, clock).loadSnapshot())
+            assertEquals(WriteState.Idle, next.state.value.write)
+            assertTrue(next.state.value.pendingChanges.isEmpty())
+            assertEquals(SyncState.Sending, next.state.value.sync)
+            advanceTimeBy(2501)
+            runCurrent()
+            assertEquals(LoadState.Ready, next.state.value.load)
+            assertEquals(listOf(edited), next.state.value.items)
+            assertEquals(listOf(edited), FileStorage(file, clock).loadSnapshot())
+            advanceTimeBy(7500)
+            runCurrent()
+            assertEquals(SyncState.Idle, next.state.value.sync)
+        } finally {
+            nextController.pause().stop().destroy()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `unacknowledged failure survives new activity and acknowledged failure is not repeated`() = runTest {
+        val file = File(temporary.root, "todos.json")
+        val repository = LocalFirstTodoRepository(
+            FileTodoSource(FileStorage(file), UnconfinedTestDispatcher(testScheduler)),
+            StubRemoteTodoSource(0) { true }, backgroundScope,
+        )
+        val store = TaskStore(loadedState(), ::reduce)
+        val factory = viewModelFactory {
+            initializer { TaskListViewModel(store, repository.syncFailures, repository::acknowledgeSyncFailure) }
+        }
+        val firstController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val first = ViewModelProvider(firstController.get(), factory)[TaskListViewModel::class.java]
+        val received = CompletableDeferred<SyncFailureEvent>()
+        val oldSubscriber = launch {
+            first.events.collect { event ->
+                received.complete(event)
+                CompletableDeferred<Unit>().await()
+            }
+        }
+        runCurrent()
+        val error = runCatching { repository.refreshFromBackend() }.exceptionOrNull()
+        assertTrue(error is java.io.IOException)
+        val event = received.await()
+        assertEquals(SyncFailure.Refresh, event.failure)
+        firstController.pause().stop().destroy()
+        oldSubscriber.cancelAndJoin()
+
+        val nextController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val next = ViewModelProvider(nextController.get(), factory)[TaskListViewModel::class.java]
+            assertNotSame(first, next)
+            assertEquals(event, next.events.first())
+            next.acknowledgeEvent(event.id)
+        } finally {
+            nextController.pause().stop().destroy()
+        }
+        val thirdController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val third = ViewModelProvider(thirdController.get(), factory)[TaskListViewModel::class.java]
+            assertNull(withTimeoutOrNull(1) { third.events.first() })
+        } finally {
+            thirdController.pause().stop().destroy()
         }
     }
 }

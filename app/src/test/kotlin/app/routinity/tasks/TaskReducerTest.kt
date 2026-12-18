@@ -1,5 +1,8 @@
 package app.routinity.tasks
 
+import app.routinity.data.RepositorySnapshot
+import app.routinity.data.TodoChange
+import app.routinity.data.immutableSnapshot
 import app.routinity.model.Importance
 import app.routinity.model.TodoId
 import app.routinity.model.TodoItem
@@ -15,8 +18,14 @@ internal val createdAt: Instant = Instant.parse("2026-12-18T10:00:00.123Z")
 internal fun task(id: Long, text: String = "Дело $id") =
     TodoItem(TodoId(UUID(0, id)), text, Importance.NORMAL, argb = 0x77123456)
 
+internal fun loadSucceeded(id: Long, items: List<TodoItem>) =
+    TaskAction.NotifyLoadSucceeded(id, RepositorySnapshot(id, items.immutableSnapshot()))
+
+internal fun saveSucceeded(id: Long, items: List<TodoItem>) =
+    TaskAction.NotifySaveSucceeded(id, RepositorySnapshot(id, items.immutableSnapshot()))
+
 internal fun loadedState(items: List<TodoItem> = emptyList()): TaskListState =
-    reduce(TaskListState(), TaskAction.NotifyLoadSucceeded(1, items))
+    reduce(TaskListState(), loadSucceeded(1, items))
 
 class TaskReducerTest {
     private val first = task(1)
@@ -77,34 +86,40 @@ class TaskReducerTest {
         val retry = reduce(failed, TaskAction.RetryLoad)
         val request = checkNotNull(retry.load.pendingRequest)
         assertTrue(request.id > 1)
-        assertEquals(listOf(first), reduce(retry, TaskAction.NotifyLoadSucceeded(request.id, listOf(first))).items)
+        assertEquals(listOf(first), reduce(retry, loadSucceeded(request.id, listOf(first))).items)
     }
 
     @Test
     fun `write succeeds only after matching result and adopts saved snapshot`() {
         val added = reduce(initial, TaskAction.DeleteTask(first.uid))
         val request = (added.write as WriteState.Saving).request
-        assertEquals(added.items, request.items)
-        assertSame(added, reduce(added, TaskAction.NotifySaveSucceeded(request.id + 1, emptyList())))
-        val saved = reduce(added, TaskAction.NotifySaveSucceeded(request.id, emptyList()))
+        assertEquals(listOf(TodoChange.Delete(first.uid)), request.changes)
+        assertEquals(added.items, request.changes.fold(initial.items as List<TodoItem>) { items, change -> change.applyTo(items) })
+        assertSame(added, reduce(added, saveSucceeded(request.id + 1, emptyList())))
+        val saved = reduce(added, saveSucceeded(request.id, emptyList()))
         assertEquals(WriteState.Idle, saved.write)
         assertTrue(saved.items.isEmpty())
     }
 
     @Test
-    fun `older write success schedules the latest snapshot and ignores duplicate results`() {
+    fun `older write success schedules the remaining changes and ignores duplicate results`() {
         val one = reduce(loadedState(), TaskAction.CreateTask(first, createdAt))
         val request = (one.write as WriteState.Saving).request
         val two = reduce(one, TaskAction.CreateTask(second, createdAt))
         assertEquals(request, (two.write as WriteState.Saving).request)
-        val next = reduce(two, TaskAction.NotifySaveSucceeded(request.id, request.items))
+        assertEquals(listOf(TodoChange.Create(first.copy(createdAt = createdAt)), TodoChange.Create(second.copy(createdAt = createdAt))), two.pendingChanges)
+        val next = reduce(two, saveSucceeded(request.id, one.items))
         val latest = (next.write as WriteState.Saving).request
         assertEquals(two.items, next.items)
-        assertEquals(two.items, latest.items)
+        assertEquals(listOf(TodoChange.Create(second.copy(createdAt = createdAt))), latest.changes)
+        assertEquals(latest.changes, next.pendingChanges)
         assertTrue(latest.id > request.id)
         assertSame(next, reduce(next, TaskAction.NotifySaveFailed(request.id)))
-        assertSame(next, reduce(next, TaskAction.NotifySaveSucceeded(request.id, request.items)))
-        assertEquals(WriteState.Idle, reduce(next, TaskAction.NotifySaveSucceeded(latest.id, latest.items)).write)
+        assertSame(next, reduce(next, saveSucceeded(request.id, one.items)))
+        val saved = reduce(next, saveSucceeded(latest.id, two.items))
+        assertEquals(WriteState.Idle, saved.write)
+        assertEquals(two.items, saved.items)
+        assertTrue(saved.pendingChanges.isEmpty())
     }
 
     @Test
@@ -121,8 +136,12 @@ class TaskReducerTest {
         val retry = reduce(edited, TaskAction.RetrySave)
         val latest = (retry.write as WriteState.Saving).request
         assertTrue(latest.id > request.id)
-        assertEquals(edited.items, latest.items)
-        assertEquals(WriteState.Idle, reduce(retry, TaskAction.NotifySaveSucceeded(latest.id, latest.items)).write)
+        assertEquals(listOf(TodoChange.Create(first.copy(createdAt = createdAt)), TodoChange.Create(second.copy(createdAt = createdAt)), TodoChange.SetCompleted(first.uid, true)), latest.changes)
+        assertEquals(edited.pendingChanges, latest.changes)
+        val saved = reduce(retry, saveSucceeded(latest.id, edited.items))
+        assertEquals(WriteState.Idle, saved.write)
+        assertEquals(edited.items, saved.items)
+        assertTrue(saved.pendingChanges.isEmpty())
     }
 
     @Test
@@ -131,11 +150,11 @@ class TaskReducerTest {
         val firstId = checkNotNull(firstLoad.load.pendingRequest).id
         val secondLoad = reduce(firstLoad, TaskAction.Refresh)
         val secondId = checkNotNull(secondLoad.load.pendingRequest).id
-        assertSame(secondLoad, reduce(secondLoad, TaskAction.NotifyLoadSucceeded(firstId, emptyList())))
+        assertSame(secondLoad, reduce(secondLoad, loadSucceeded(firstId, emptyList())))
         assertSame(secondLoad, reduce(secondLoad, TaskAction.NotifyLoadFailed(firstId)))
-        val latest = reduce(secondLoad, TaskAction.NotifyLoadSucceeded(secondId, listOf(second)))
+        val latest = reduce(secondLoad, loadSucceeded(secondId, listOf(second)))
         assertEquals(listOf(second), latest.items)
-        assertSame(latest, reduce(latest, TaskAction.NotifyLoadSucceeded(firstId, listOf(first))))
+        assertSame(latest, reduce(latest, loadSucceeded(firstId, listOf(first))))
         assertSame(latest, reduce(latest, TaskAction.NotifyLoadFailed(firstId)))
     }
 
@@ -156,10 +175,32 @@ class TaskReducerTest {
         val readId = checkNotNull(loading.load.pendingRequest).id
         val changed = reduce(loading, TaskAction.DeleteTask(first.uid))
         val write = (changed.write as WriteState.Saving).request
-        val saved = reduce(changed, TaskAction.NotifySaveSucceeded(write.id, write.items))
-        val result = reduce(saved, TaskAction.NotifyLoadSucceeded(readId, initial.items))
+        val saved = reduce(changed, saveSucceeded(write.id, changed.items))
+        val result = reduce(saved, loadSucceeded(readId, initial.items))
         assertEquals(saved.items, result.items)
         assertEquals(LoadState.Ready, result.load)
         assertEquals(result, reduce(saved, TaskAction.NotifyLoadFailed(readId)))
+    }
+
+    @Test
+    fun `delayed repository emission cannot replace newer confirmed data`() {
+        val changed = reduce(initial, TaskAction.DeleteTask(first.uid))
+        val request = (changed.write as WriteState.Saving).request
+        val saved = reduce(changed, saveSucceeded(request.id, changed.items))
+        val stale = TaskAction.NotifyRepositorySnapshot(checkNotNull(initial.confirmed))
+        assertSame(saved, reduce(saved, stale))
+    }
+
+    @Test
+    fun `repository emission during a local write protects pending edits and latest confirmation`() {
+        val changed = reduce(initial, TaskAction.DeleteTask(first.uid))
+        val request = (changed.write as WriteState.Saving).request
+        val newest = RepositorySnapshot(request.id + 1, emptyList<TodoItem>().immutableSnapshot())
+        val observed = reduce(changed, TaskAction.NotifyRepositorySnapshot(newest))
+        assertEquals(changed.items, observed.items)
+        val saved = reduce(observed, saveSucceeded(request.id, changed.items))
+        assertEquals(WriteState.Idle, saved.write)
+        assertEquals(newest.items, saved.items)
+        assertEquals(newest, saved.confirmed)
     }
 }

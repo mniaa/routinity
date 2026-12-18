@@ -1,37 +1,44 @@
 package app.routinity.tasks
 
-import app.routinity.model.TodoItem
-import app.routinity.storage.FileStorage
+import app.routinity.data.TodoRepository
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-internal interface TaskStorage {
-    suspend fun load(): List<TodoItem>
-    suspend fun save(items: List<TodoItem>): List<TodoItem>
-}
-
-internal class FileTaskStorage(private val fileStorage: FileStorage) : TaskStorage {
-    override suspend fun load(): List<TodoItem> = fileStorage.loadSnapshot()
-    override suspend fun save(items: List<TodoItem>): List<TodoItem> = fileStorage.saveSnapshot(items)
-}
-
 internal class StorageService(
     private val store: TaskStore,
-    private val storage: TaskStorage,
-    private val ioDispatcher: CoroutineDispatcher,
+    private val repository: TodoRepository,
 ) {
-    fun observeIn(scope: CoroutineScope) = scope.launch(ioDispatcher + CoroutineName("TaskStorage")) {
+    fun observeIn(scope: CoroutineScope) = scope.launch(CoroutineName("TaskStorage")) {
         launch(CoroutineName("TaskLoads")) {
-            store.state.map { it.load.pendingRequest }.distinctUntilChanged().collect { request ->
-                if (request != null) launch { load(request) }
+            val loadsJob = currentCoroutineContext().job
+            store.state.map { it.load }.distinctUntilChanged().collect { loading ->
+                when (loading) {
+                    is LoadState.InitialLoading -> launch { load(loading.request, refresh = false) }
+                    is LoadState.Refreshing -> launch { load(loading.request, refresh = true) }
+                        .invokeOnCompletion { error ->
+                            if (error is CancellationException && loadsJob.isActive) {
+                                store.dispatch(TaskAction.NotifyRefreshCancelled(loading.request.id))
+                            }
+                        }
+                    LoadState.Ready, is LoadState.InitialFailed, is LoadState.RefreshFailed -> Unit
+                }
+            }
+        }
+        launch(CoroutineName("TaskSnapshots")) {
+            store.state.first { it.load.hasLoaded }
+            repository.observeSnapshots().collect {
+                currentCoroutineContext().ensureActive()
+                store.dispatch(TaskAction.NotifyRepositorySnapshot(it))
             }
         }
         launch(CoroutineName("TaskSaves")) {
@@ -39,28 +46,47 @@ internal class StorageService(
                 if (request != null) save(request)
             }
         }
+        launch(CoroutineName("TaskSyncStatus")) {
+            repository.pendingRemoteWrites.map { if (it == 0) SyncState.Idle else SyncState.Sending }
+                .distinctUntilChanged().collect { sync ->
+                    currentCoroutineContext().ensureActive()
+                    store.dispatch(TaskAction.NotifySyncState(sync))
+                }
+        }
     }
 
-    private suspend fun load(request: LoadRequest) {
-        val result = try {
-            TaskAction.NotifyLoadSucceeded(request.id, storage.load())
+    private suspend fun load(request: LoadRequest, refresh: Boolean) {
+        val snapshot = try {
+            repository.reloadLocal()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Timber.tag("StorageService").e("Load %d failed (%s)", request.id, error.javaClass.simpleName)
-            TaskAction.NotifyLoadFailed(request.id)
+            Timber.tag("StorageService").e("Local load %d failed (%s)", request.id, error.javaClass.simpleName)
+            currentCoroutineContext().ensureActive()
+            store.dispatch(TaskAction.NotifyLoadFailed(request.id))
+            return
+        }
+        if (refresh) {
+            try {
+                repository.refreshFromBackend()
+            } catch (error: IOException) {
+                currentCoroutineContext().ensureActive()
+                store.dispatch(TaskAction.NotifyRefreshFailed(request.id))
+                return
+            }
         }
         currentCoroutineContext().ensureActive()
-        store.dispatch(result)
+        store.dispatch(TaskAction.NotifyLoadSucceeded(request.id, snapshot))
     }
 
     private suspend fun save(request: SaveRequest) {
         val result = try {
-            TaskAction.NotifySaveSucceeded(request.id, storage.save(request.items))
+            val saved = repository.applyChanges(request.changes)
+            TaskAction.NotifySaveSucceeded(request.id, saved)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Timber.tag("StorageService").e("Save %d failed (%s)", request.id, error.javaClass.simpleName)
+            Timber.tag("StorageService").e("Local save %d failed (%s)", request.id, error.javaClass.simpleName)
             TaskAction.NotifySaveFailed(request.id)
         }
         currentCoroutineContext().ensureActive()

@@ -8,6 +8,7 @@ import androidx.navigation.createGraph
 import app.routinity.model.Importance
 import app.routinity.model.TodoItem
 import app.routinity.tasks.TaskAction
+import app.routinity.tasks.loadSucceeded
 import app.routinity.tasks.TaskListState
 import app.routinity.tasks.reduce
 import java.util.UUID
@@ -29,7 +30,7 @@ class TaskRoutesTest {
         assertEquals(EditorTarget.AwaitingLoad, TaskRoutes.editorTarget(rawId, initial))
         assertEquals(EditorTarget.LoadFailed, TaskRoutes.editorTarget(rawId,
             reduce(initial, TaskAction.NotifyLoadFailed(1))))
-        val loaded = reduce(initial, TaskAction.NotifyLoadSucceeded(1, listOf(task)))
+        val loaded = reduce(initial, loadSucceeded(1, listOf(task)))
         assertEquals(EditorTarget.Available(task), TaskRoutes.editorTarget(rawId, loaded))
         assertEquals(EditorTarget.Unavailable, TaskRoutes.editorTarget("invalid", loaded))
     }
